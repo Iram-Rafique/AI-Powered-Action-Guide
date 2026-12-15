@@ -1,6 +1,6 @@
 import prisma from '../config.js'
 import { extractText, isImage, hasEnoughText } from '../services/textExtractor.js'
-import { extractWithGemini } from '../services/geminiService.js'
+import { askAboutDocument, extractWithGemini } from '../services/geminiService.js'
 import { parseIsoDate } from '../services/extractionValidator.js'
 import { buildActionGuideEmail, emailConfigured, sendEmail } from '../services/emailService.js'
 
@@ -326,5 +326,68 @@ export const emailDocument = async (req, res) => {
   } catch (error) {
     console.error('Email failed:', error.message)
     return res.status(502).json({ message: 'We could not send the email. Please try again later.' })
+  }
+}
+
+// POST /api/documents/:id/chat
+// Body: { messages: [{ role: 'user' | 'assistant', text }] }, newest question last.
+// Answers questions about one document using only its extracted items.
+const CHAT_MAX_MESSAGES = 20
+const CHAT_MAX_LENGTH = 1000
+const CHAT_LIMIT = 30 // questions per user...
+const CHAT_WINDOW_MS = 10 * 60 * 1000 // ...every 10 minutes
+const chatHistory = new Map()
+
+export const chatWithDocument = async (req, res) => {
+  const documentId = Number(req.params.id)
+  const messages = req.body?.messages
+
+  if (!Number.isInteger(documentId)) {
+    return res.status(400).json({ message: 'Invalid document ID.' })
+  }
+
+  const valid =
+    Array.isArray(messages) &&
+    messages.length > 0 &&
+    messages.length <= CHAT_MAX_MESSAGES &&
+    messages.every(
+      (m) =>
+        (m?.role === 'user' || m?.role === 'assistant') &&
+        typeof m.text === 'string' &&
+        m.text.trim() &&
+        m.text.length <= CHAT_MAX_LENGTH
+    ) &&
+    messages[messages.length - 1].role === 'user'
+  if (!valid) {
+    return res.status(400).json({ message: 'Please type a question (up to 1000 characters).' })
+  }
+
+  // Simple limit so the AI service cannot be overused
+  const now = Date.now()
+  const recent = (chatHistory.get(req.userId) || []).filter((time) => now - time < CHAT_WINDOW_MS)
+  if (recent.length >= CHAT_LIMIT) {
+    return res.status(429).json({ message: 'You have asked a lot of questions. Please wait a few minutes and try again.' })
+  }
+
+  const document = await prisma.documents.findFirst({
+    where: { document_id: documentId, user_id: req.userId, processing_status: 'processed' },
+    include: { extracted_items: true },
+  })
+  if (!document) {
+    return res.status(404).json({ message: 'Document not found.' })
+  }
+
+  recent.push(now)
+  chatHistory.set(req.userId, recent)
+
+  try {
+    const answer = await askAboutDocument(
+      document,
+      messages.map((m) => ({ role: m.role, text: m.text.trim() }))
+    )
+    return res.json({ answer })
+  } catch (error) {
+    console.error('Chat failed:', error.message)
+    return res.status(502).json({ message: 'The assistant is busy right now. Please try again in a moment.' })
   }
 }

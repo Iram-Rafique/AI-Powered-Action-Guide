@@ -10,6 +10,7 @@ import {
   editItem,
   deleteItem,
   emailDocument,
+  chatWithDocument,
 } from '../controllers/documentController.js'
 
 const router = express.Router()
@@ -25,5 +26,6 @@ router.delete('/items/:itemId', deleteItem)
 router.get('/:id', getDocument)
 router.delete('/:id', deleteDocument)
 router.post('/:id/email', emailDocument)
+router.post('/:id/chat', chatWithDocument)
 
 export default router
