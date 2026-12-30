@@ -11,8 +11,12 @@ const app = express()
 const PORT = process.env.PORT || 5000
 
 // Allow requests from the React frontend
+// app.use(cors({
+//   origin: 'http://localhost:5173',
+// }))
+// Allow requests from the React frontend
 app.use(cors({
-  origin: 'http://localhost:5173',
+  origin: process.env.APP_URL || 'http://localhost:5173',
 }))
 
 // Read JSON request bodies
@@ -43,7 +47,10 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ message: 'Something went wrong. Please try again.' })
 })
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`Action Guide API running on http://localhost:${PORT}`)
+// // Start server
+// app.listen(PORT, () => {
+//   console.log(`Action Guide API running on http://localhost:${PORT}`)
+// })
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Action Guide API running on port ${PORT}`)
 })
