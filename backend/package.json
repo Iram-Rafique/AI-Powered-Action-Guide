@@ -5,8 +5,12 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "dev": "node --watch src/server.js",
+      "build": "prisma generate"
   },
+  "engines": {
+  "node": "24.x"
+},
   "keywords": [],
   "author": "",
   "license": "ISC",
